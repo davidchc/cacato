@@ -1,0 +1,6 @@
+{
+  "name": "Cacato — A Grande Chuva de Bananas",
+  "description": "Jogo infantil 2D tropical com Cacato e Caquito coletando bananas na floresta.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
