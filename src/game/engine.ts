@@ -781,9 +781,15 @@ export class CacatoGameEngine {
 
     this.bananaTimer = 0.45;
     this.windDir = 0;
+    this.keys.clear();
+    this.touchLeft = false;
+    this.touchRight = false;
     this.pointerDragging = false;
     this.pointerTargetX = null;
     this.screen = 'PLAYING';
+    if (this.app && !this.app.ticker.started) {
+      this.app.ticker.start();
+    }
 
     audio.setMusicMode(this.currentPhase.isNight ? 'night' : 'play');
 
@@ -1476,12 +1482,20 @@ export class CacatoGameEngine {
       // Check collision
       const targetBox = it.isPositive ? basketBox : bodyBox;
       if (sweptCircleIntersectsAABB(it.prevX, it.prevY, it.x, it.y, it.radius * 0.85, targetBox)) {
-        if (it.isPositive) {
-          this.handlePositiveCollect(it, scoreMult);
-        } else {
-          this.handleNegativeHit(it);
-        }
+        const hitType = it.type;
+        const hitPositive = it.isPositive;
+        const hitX = it.x;
+        const hitY = it.y;
         this.releaseItemAt(i);
+        if (hitPositive) {
+          this.handlePositiveCollect(hitType as PositiveItemType, hitX, hitY, scoreMult);
+        } else {
+          this.handleNegativeHit(hitType as NegativeItemType, hitX, hitY);
+        }
+        // Stop iterating immediately if phase completed or game ended (activeItems was cleared)
+        if (this.playState !== 'RUNNING') {
+          return;
+        }
         continue;
       }
 
@@ -1503,8 +1517,7 @@ export class CacatoGameEngine {
     }
   }
 
-  private handlePositiveCollect(it: FallingEntity, scoreMult: number): void {
-    const type = it.type as PositiveItemType;
+  private handlePositiveCollect(type: PositiveItemType, x: number, y: number, scoreMult: number): void {
     const info = POSITIVE_INFO[type];
 
     this.collectAnimTimer = 0.25;
@@ -1529,17 +1542,17 @@ export class CacatoGameEngine {
 
       if (type === 'golden') {
         audio.playGolden();
-        this.spawnBurst(it.x, it.y, 12, this.atlas!.particles.star, 0xfde047, 170);
-        this.spawnFloatText(it.x, it.y - 16, `+${pts} ★`, 0xffe066);
+        this.spawnBurst(x, y, 12, this.atlas!.particles.star, 0xfde047, 170);
+        this.spawnFloatText(x, y - 16, `+${pts} ★`, 0xffe066);
       } else if (type === 'bunch') {
         audio.playBunch();
-        this.spawnBurst(it.x, it.y, 9, this.atlas!.particles.spark, 0xfef08a, 140);
-        this.spawnFloatText(it.x, it.y - 16, `+${pts}`, 0xfef08a);
+        this.spawnBurst(x, y, 9, this.atlas!.particles.spark, 0xfef08a, 140);
+        this.spawnFloatText(x, y - 16, `+${pts}`, 0xfef08a);
       } else {
         audio.playBanana(this.combo);
-        this.spawnBurst(it.x, it.y, 5, this.atlas!.particles.spark, 0xfff59d, 100);
+        this.spawnBurst(x, y, 5, this.atlas!.particles.spark, 0xfff59d, 100);
         const comboSuffix = this.combo >= 4 ? ` x${this.combo}` : '';
-        this.spawnFloatText(it.x, it.y - 14, `+${pts}${comboSuffix}`, 0xfff3a0);
+        this.spawnFloatText(x, y - 14, `+${pts}${comboSuffix}`, 0xfff3a0);
       }
 
       if (this.mode === 'story' && this.bananas >= this.goalBananas) {
@@ -1550,30 +1563,30 @@ export class CacatoGameEngine {
       audio.playPowerup();
       if (this.lives < this.maxLives) {
         this.lives++;
-        this.spawnFloatText(it.x, it.y - 14, '+1 Vida!', 0xff8fab);
+        this.spawnFloatText(x, y - 14, '+1 Vida!', 0xff8fab);
       } else {
         this.score += 30;
-        this.spawnFloatText(it.x, it.y - 14, '+30', 0xff8fab);
+        this.spawnFloatText(x, y - 14, '+30', 0xff8fab);
       }
-      this.spawnBurst(it.x, it.y, 8, this.atlas!.particles.star, 0xfb7185, 130);
+      this.spawnBurst(x, y, 8, this.atlas!.particles.star, 0xfb7185, 130);
     } else if (type === 'shield') {
       audio.playPowerup();
       this.shieldTimer = this.shieldDur;
       this.score += 20;
-      this.spawnFloatText(it.x, it.y - 16, 'Escudo!', 0x7dd3fc);
-      this.spawnBurst(it.x, it.y, 10, this.atlas!.particles.spark, 0x38bdf8, 150);
+      this.spawnFloatText(x, y - 16, 'Escudo!', 0x7dd3fc);
+      this.spawnBurst(x, y, 10, this.atlas!.particles.spark, 0x38bdf8, 150);
     } else if (type === 'clock') {
       audio.playPowerup();
       this.clockTimer = this.clockDur;
       this.score += 20;
-      this.spawnFloatText(it.x, it.y - 16, 'Tempo Lento!', 0xd8b4fe);
-      this.spawnBurst(it.x, it.y, 10, this.atlas!.particles.star, 0xc4b5fd, 140);
+      this.spawnFloatText(x, y - 16, 'Tempo Lento!', 0xd8b4fe);
+      this.spawnBurst(x, y, 10, this.atlas!.particles.star, 0xc4b5fd, 140);
     } else if (type === 'basket') {
       audio.playPowerup();
       this.basketTimer = this.basketDur;
       this.score += 20;
-      this.spawnFloatText(it.x, it.y - 16, 'Cesta Gigante!', 0xfde047);
-      this.spawnBurst(it.x, it.y, 10, this.atlas!.particles.star, 0xfacc15, 140);
+      this.spawnFloatText(x, y - 16, 'Cesta Gigante!', 0xfde047);
+      this.spawnBurst(x, y, 10, this.atlas!.particles.star, 0xfacc15, 140);
     }
 
     // Unlock first banana achievement gently in real time
@@ -1584,15 +1597,13 @@ export class CacatoGameEngine {
     }
   }
 
-  private handleNegativeHit(it: FallingEntity): void {
-    const type = it.type as NegativeItemType;
-
+  private handleNegativeHit(type: NegativeItemType, x: number, y: number): void {
     // Shield protects from any mischief!
     if (this.shieldTimer > 0) {
       this.shieldTimer = 0;
       this.invulnTimer = 1.0;
       audio.playShieldBlock();
-      this.spawnBurst(it.x, it.y, 12, this.atlas!.particles.droplet, 0x7dd3fc, 160);
+      this.spawnBurst(x, y, 12, this.atlas!.particles.droplet, 0x7dd3fc, 160);
       this.spawnFloatText(this.playerX, this.playerY - 78, 'Bloqueado!', 0x7dd3fc);
       return;
     }
@@ -1616,7 +1627,7 @@ export class CacatoGameEngine {
       this.invulnTimer = 1.5;
       this.triggerShake(7, 0.22);
       audio.playBonk();
-      this.spawnBurst(it.x, it.y, 10, this.atlas!.particles.star, 0xfde047, 150);
+      this.spawnBurst(x, y, 10, this.atlas!.particles.star, 0xfde047, 150);
       this.spawnFloatText(this.playerX, this.playerY - 76, type === 'coconut' ? 'Cocada!' : 'Ai!', 0xfca5a5);
 
       if (this.lives <= 0) {
@@ -1627,37 +1638,46 @@ export class CacatoGameEngine {
       this.slipTimer = this.slipDur;
       this.playerVx = (this.playerFacing >= 0 ? 1 : -1) * 280;
       audio.playSlip();
-      this.spawnBurst(it.x, it.y, 7, this.atlas!.particles.spark, 0xfde047, 110);
+      this.spawnBurst(x, y, 7, this.atlas!.particles.spark, 0xfde047, 110);
       this.spawnFloatText(this.playerX, this.playerY - 76, 'Escorregou!', 0xfef08a);
     } else if (type === 'branch') {
       this.wobbleTimer = 0.55;
       this.combo = 0;
       this.triggerShake(4, 0.16);
       audio.playBonk();
-      this.spawnBurst(it.x, it.y, 8, this.atlas!.particles.leaf, 0x4ade80, 130);
+      this.spawnBurst(x, y, 8, this.atlas!.particles.leaf, 0x4ade80, 130);
       this.spawnFloatText(this.playerX, this.playerY - 76, 'Que galho!', 0x86efac);
     } else if (type === 'rotten') {
       this.score = clampScore(this.score - 25);
       this.combo = 0;
       this.wobbleTimer = 0.45;
       audio.playBonk();
-      this.spawnBurst(it.x, it.y, 8, this.atlas!.particles.spark, 0xa855f7, 110);
+      this.spawnBurst(x, y, 8, this.atlas!.particles.spark, 0xa855f7, 110);
       this.spawnFloatText(this.playerX, this.playerY - 76, '-25 pts', 0xd8b4fe);
     } else if (type === 'mud') {
       this.mudTimer = this.mudDur;
       audio.playSplash();
-      this.spawnBurst(it.x, it.y, 9, this.atlas!.particles.droplet, 0x7c4824, 120);
+      this.spawnBurst(x, y, 9, this.atlas!.particles.droplet, 0x7c4824, 120);
       this.spawnFloatText(this.playerX, this.playerY - 76, 'Lama!', 0xd6a87c);
     } else if (type === 'bucket') {
       this.wetTimer = this.wetDur;
       audio.playSplash();
-      this.spawnBurst(it.x, it.y, 14, this.atlas!.particles.droplet, 0x38bdf8, 175);
+      this.spawnBurst(x, y, 14, this.atlas!.particles.droplet, 0x38bdf8, 175);
       this.spawnFloatText(this.playerX, this.playerY - 76, 'Tchibum!', 0x7dd3fc);
     }
   }
 
   private completePhase(): void {
+    this.playState = 'LEVEL_COMPLETE';
     this.clearFallingItemsOnly();
+    this.keys.clear();
+    this.touchLeft = false;
+    this.touchRight = false;
+    this.pointerDragging = false;
+    this.pointerTargetX = null;
+    this.caquitoPendingItem = null;
+    this.caquito.setHeldTexture(null);
+
     this.starsEarned = calculateStars(this.lives, this.maxLives, this.bestComboRun);
 
     const pid = this.currentPhase.id;
@@ -1691,12 +1711,20 @@ export class CacatoGameEngine {
     audio.playLevelComplete();
     this.spawnConfettiBurst(this.save.settings.reduceMotion ? 10 : 32);
 
-    this.playState = 'LEVEL_COMPLETE';
     this.emitHud();
   }
 
   private triggerGameOver(): void {
+    this.playState = 'GAME_OVER';
     this.clearFallingItemsOnly();
+    this.keys.clear();
+    this.touchLeft = false;
+    this.touchRight = false;
+    this.pointerDragging = false;
+    this.pointerTargetX = null;
+    this.caquitoPendingItem = null;
+    this.caquito.setHeldTexture(null);
+
     if (this.mode === 'infinite') {
       if (this.score > this.save.stats.infiniteBest) {
         this.save.stats.infiniteBest = this.score;
@@ -1709,12 +1737,13 @@ export class CacatoGameEngine {
     }
     this.cacato.setState({ mood: 'gameover' });
     audio.playGameOver();
-    this.playState = 'GAME_OVER';
     this.emitHud();
   }
 
   private releaseItemAt(index: number): void {
+    if (index < 0 || index >= this.activeItems.length) return;
     const it = this.activeItems[index];
+    if (!it) return;
     it.active = false;
     it.sprite.visible = false;
     this.activeItems.splice(index, 1);
